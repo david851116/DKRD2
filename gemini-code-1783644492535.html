@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>液態玻璃飲料輪盤與兌換卡</title>
+<style>
+    body {
+        margin: 0;
+        padding: 40px 20px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        min-height: 100vh;
+        /* 漸層與背景色塊 */
+        background: linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%);
+        background-image: 
+            radial-gradient(at 20% 30%, #ff9a9e 0px, transparent 50%),
+            radial-gradient(at 80% 20%, #a1c4fd 0px, transparent 50%),
+            radial-gradient(at 50% 80%, #fbc2eb 0px, transparent 50%);
+        background-attachment: fixed;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    /* 液態玻璃共用樣式 */
+    .glass-panel {
+        background: rgba(255, 255, 255, 0.25);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid rgba(255, 255, 255, 0.4);
+        box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.1);
+        border-radius: 24px;
+        padding: 40px;
+        text-align: center;
+        width: 100%;
+        max-width: 800px;
+        box-sizing: border-box;
+        margin-bottom: 40px;
+    }
+
+    /* --- 輪盤區塊樣式 --- */
+    .wheel-container {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+    .wheel-wrapper {
+        position: relative;
+        margin-top: 10px;
+        max-width: 100%;
+        overflow: hidden;
+    }
+    .pointer {
+        position: absolute;
+        top: -10px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 0;
+        height: 0;
+        border-left: 15px solid transparent;
+        border-right: 15px solid transparent;
+        border-top: 30px solid rgba(255, 255, 255, 0.95);
+        filter: drop-shadow(0 2px 4px rgba(0,0,0,0.2));
+        z-index: 10;
+    }
+    canvas {
+        border-radius: 50%;
+        transition: transform 4s cubic-bezier(0.2, 0.8, 0.2, 1);
+        box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        background: rgba(255, 255, 255, 0.1);
+        max-width: 100%;
+        height: auto;
+    }
+    button.spin-btn {
+        margin-top: 30px;
+        padding: 16px 48px;
+        font-size: 18px;
+        font-weight: 600;
+        color: #333;
+        background: rgba(255, 255, 255, 0.4);
+        border: 1px solid rgba(255, 255, 255, 0.6);
+        border-radius: 16px;
+        cursor: pointer;
+        backdrop-filter: blur(5px);
+        -webkit-backdrop-filter: blur(5px);
+        transition: all 0.3s ease;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+    }
+    button.spin-btn:hover {
+        background: rgba(255, 255, 255, 0.6);
+        transform: translateY(-2px);
+    }
+    button.spin-btn:active {
+        transform: translateY(1px);
+    }
+    #result {
+        margin-top: 25px;
+        font-size: 24px;
+        font-weight: 700;
+        color: #222;
+        min-height: 35px;
+        letter-spacing: 1px;
+    }
+
+    /* --- 兌換欄位區塊樣式 --- */
+    .stamp-title {
+        font-size: 24px;
+        font-weight: 700;
+        color: #333;
+        margin-bottom: 20px;
+    }
+    .stamp-grid {
+        display: grid;
+        grid-template-columns: repeat(10, 1fr);
+        gap: 12px;
+    }
+    .stamp-slot {
+        aspect-ratio: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(255, 255, 255, 0.5);
+        border: 1px solid rgba(255, 255, 255, 0.8);
+        border-radius: 12px;
+        cursor: pointer;
+        font-size: 16px;
+        font-weight: bold;
+        color: #444;
+        transition: all 0.3s ease;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+        user-select: none;
+    }
+    .stamp-slot:hover:not(.used) {
+        background: rgba(255, 255, 255, 0.9);
+        transform: translateY(-3px);
+        box-shadow: 0 6px 15px rgba(0,0,0,0.1);
+    }
+    .stamp-slot.used {
+        background: rgba(0, 0, 0, 0.05);
+        color: rgba(0, 0, 0, 0.2);
+        cursor: not-allowed;
+        border: 1px solid rgba(0, 0, 0, 0.05);
+        box-shadow: inset 0 2px 4px rgba(0,0,0,0.05);
+        transform: none;
+    }
+
+    /* 手機版響應式設計 */
+    @media (max-width: 600px) {
+        .stamp-grid {
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+        }
+        .glass-panel {
+            padding: 20px;
+        }
+        .stamp-slot {
+            border-radius: 8px;
+            font-size: 14px;
+        }
+    }
+</style>
+</head>
+<body>
+
+<div class="glass-panel wheel-container">
+    <div class="wheel-wrapper">
+        <div class="pointer"></div>
+        <canvas id="wheel" width="380" height="380"></canvas>
+    </div>
+    <div id="result">準備就緒，請點擊開始</div>
+    <button class="spin-btn" onclick="spin()" id="spinBtn">開始抽取</button>
+</div>
+
+<div class="glass-panel">
+    <div class="stamp-title">兌換區</div>
+    <div class="stamp-grid" id="stampGrid">
+        </div>
+</div>
+
+<script>
+    // --- 輪盤功能邏輯 ---
+    const items = [
+        "迷客夏：娜杯紅茶拿鐵", "迷客夏：伯爵紅茶拿鐵", "迷客夏：大正紅茶拿鐵", "迷客夏：琥珀烏龍拿鐵",
+        "五十嵐：冰淇淋紅茶", "五十嵐：紅茶拿鐵", "五十嵐：烏龍拿鐵",
+        "鮮茶道：紅茶拿鐵", "鮮茶道：伯爵拿鐵",
+        "先喝道：英式玫瑰拿鐵", "先喝道：蜜桃風味拿鐵", "先喝道：花開茉莉綠茶拿鐵", "先喝道：糯烏龍拿鐵", "先喝道：皇家伯爵拿鐵", "先喝道：巧克力伯爵拿鐵",
+        "可不可：熟成歐蕾", "可不可：金蜜歐蕾", "可不可：胭脂歐蕾", "可不可：鴛鴦歐蕾", "可不可：熟成榛果歐蕾", "可不可：墨玉鴛鴦歐蕾", "可不可：半熟烏龍歐蕾", "可不可：半熟烏龍厚乳",
+        "青山：山峰奶茶", "青山：夏青那堤", "青山：蕎麥那堤", "青山：天蟬那堤",
+        "八曜和茶：覺醒奶茶", "八曜和茶：匠心奶茶", "八曜和茶：深煎黑龍奶茶", "八曜和茶：京彩舞伎奶茶", "八曜和茶：冬戀奶茶", "八曜和茶：308炙燒濃乳", "八曜和茶：83蜂潮奶茶", "八曜和茶：雪匠奶茶", "八曜和茶：茉妃雪奶", "八曜和茶：八曜和風", "八曜和茶：牧場覺醒", "八曜和茶：牧場黑烏龍", "八曜和茶：牧場307", "八曜和茶：牧場308", "八曜和茶：贅澤香焙歐蕾", "八曜和茶：茉妃牧場505",
+        "十二韻：日月潭鮮奶茶", "十二韻：鐵觀音鮮奶茶", "十二韻：焙炒蕎麥鮮奶茶",
+        "一沐日：烏龍鮮奶茶", "一沐日：糯香鮮奶茶", "一沐日：蕎麥鮮奶茶", "一沐日：烏龍鮮奶茶", "一沐日：島韻紅鮮奶茶", "一沐日：高山青鮮奶茶",
+        "清心：冰淇淋紅茶", "清心：鮮奶茶",
+        "茶湯會：觀音拿鐵", "茶湯會：焙茶拿鐵", "茶湯會：翡翠拿鐵",
+        "COCO：英式鮮奶茶", "COCO：日焙鮮奶茶",
+        "五桐號：濃煮拿鐵", "五桐號：鐵觀音拿鐵", "五桐號：玄米蕎麥拿鐵", "五桐號：琥珀烤拿鐵", "五桐號：茉莉綠茶拿鐵",
+        "UG：十五莫鮮奶茶", "UG：烏龍鮮奶茶", "UG：紅烏龍鮮奶茶", "UG：鐵觀音鮮奶茶", "UG：蜜香紅鮮奶茶", "UG：普洱紅鮮奶茶", "UG：玉露菁鮮奶茶"
+    ];
+
+    const canvas = document.getElementById("wheel");
+    const ctx = canvas.getContext("2d");
+    const arc = Math.PI * 2 / items.length;
+    let currentAngle = 0;
+    let isSpinning = false;
+
+    function drawWheel() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (let i = 0; i < items.length; i++) {
+            const angle = i * arc;
+            ctx.beginPath();
+            ctx.fillStyle = i % 2 === 0 ? "rgba(255, 255, 255, 0.4)" : "rgba(255, 255, 255, 0.15)";
+            ctx.moveTo(canvas.width / 2, canvas.height / 2);
+            ctx.arc(canvas.width / 2, canvas.height / 2, canvas.width / 2, angle, angle + arc, false);
+            ctx.lineTo(canvas.width / 2, canvas.height / 2);
+            ctx.fill();
+
+            ctx.save();
+            ctx.translate(canvas.width / 2, canvas.height / 2);
+            ctx.rotate(angle + arc / 2);
+            ctx.textAlign = "right";
+            ctx.textBaseline = "middle";
+            ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+            ctx.font = "8px -apple-system, BlinkMacSystemFont, sans-serif";
+            ctx.fillText(items[i], canvas.width / 2 - 8, 0);
+            ctx.restore();
+        }
+    }
+
+    drawWheel();
+
+    function spin() {
+        if (isSpinning) return;
+        isSpinning = true;
+        const btn = document.getElementById("spinBtn");
+        btn.style.opacity = "0.5";
+        btn.style.cursor = "not-allowed";
+        
+        document.getElementById("result").innerText = "抽取中...";
+
+        const spinAngle = Math.random() * 360 + 3600;
+        currentAngle += spinAngle;
+        canvas.style.transform = `rotate(${currentAngle}deg)`;
+
+        setTimeout(() => {
+            isSpinning = false;
+            btn.style.opacity = "1";
+            btn.style.cursor = "pointer";
+            
+            const actualAngle = currentAngle % 360;
+            const topAngle = (360 - actualAngle + 270) % 360;
+            const index = Math.floor(topAngle / (360 / items.length));
+            
+            document.getElementById("result").innerText = "結果：" + items[index];
+        }, 4000);
+    }
+
+    // --- 兌換欄位與記憶邏輯 ---
+    const stampGrid = document.getElementById('stampGrid');
+    
+    // 從 localStorage 讀取已使用的紀錄，若無則建立空陣列
+    let usedSlots = JSON.parse(localStorage.getItem('liquidGlassStampRecords')) || [];
+
+    for (let i = 1; i <= 100; i++) {
+        const slot = document.createElement('div');
+        slot.className = 'stamp-slot';
+        
+        // 載入時檢查是否已被標記為使用
+        if (usedSlots.includes(i)) {
+            slot.classList.add('used');
+            slot.innerText = '✓';
+        } else {
+            slot.innerText = i;
+        }
+        
+        slot.addEventListener('click', function() {
+            if (!this.classList.contains('used')) {
+                const confirmUse = confirm(`確定要使用第 ${i} 格兌換欄位嗎？`);
+                
+                if (confirmUse) {
+                    // 更新介面狀態
+                    this.classList.add('used');
+                    this.innerText = '✓';
+                    
+                    // 將新紀錄存入陣列並更新 localStorage
+                    usedSlots.push(i);
+                    localStorage.setItem('liquidGlassStampRecords', JSON.stringify(usedSlots));
+                }
+            }
+        });
+        
+        stampGrid.appendChild(slot);
+    }
+</script>
+</body>
+</html>
